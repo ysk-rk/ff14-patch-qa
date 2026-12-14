@@ -1361,6 +1361,7 @@ data/debug/replay_expected.py（check_guard_wiring.py を写したもの。git �
 - --replay の結果のファイル名に prompt と search が入らない（例：20261214-1336_replay.jsonl）。今は auto／hybrid だけで使うので困らない
 - --replay と --search-only を両方付けたとき、止まるのは引数を読んだあとなので、その前に run_eval.py の先頭の import で索引（埋め込みのモデル）を読み込む。AI は呼ばない
 - Replay.fake_calls は、NotSaved で止まった呼び出しも数える
+- --replay の限界：偽物はプロンプトを見ずに保存した答えを返すので、検索やプロンプトを変えたときの、AI の答えへの影響は分からない。確かめられるのは、AI の答え以外（検索、後処理、採点、書き出し）が前と同じに動くかだけ
 
 ### 判定
 
