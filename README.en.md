@@ -237,7 +237,7 @@ I studied 7.0, the closest thing in the current data, as a model for the next ex
 Following the lesson in section 12 (a single run per question could not separate a real effect from run-to-run variation), I am going to run each question several times and count how often it is right. Before that, I built a tool (`--replay`) that checks, without calling the LLM, that changes to the evaluation script leave the grading unchanged (improvement 15).
 
 - **How it works:** a fake that returns previously saved answers is put in place of the LLM, and the real retrieval and answer code runs. If a question has no saved answer, it stops; it never falls through to the real LLM.
-- **Why it is separate:** I change only one thing at a time. Running each question several times (improvement 16) will be built and checked with this tool.
+- **Why it is separate:** I change only one thing at a time. Running each question several times (improvement 17) will be built and checked with this tool.
 - **Result:** on 68 questions, the fake was called 68 times and the real LLM 0 times. For all 68 questions, the right/wrong results, the answers, and the retrieval results matched the expectation I had prepared before the run.
 
 ## Running locally
