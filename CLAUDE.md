@@ -30,6 +30,7 @@ FF14 パッチノート Q&A（RAG）。黄金のレガシー（7.0〜7.57）の�
 - モデルは `--model gemini-3.5-flash-lite` に固定する
 - 503 が出たら1問目で止める（失敗しても回数制限に数えられることがある）。429 が何問も続いたら止める
 - 回数制限は太平洋時間の0時（日本時間17時ごろ）にリセットされる
+- run_eval.py を変えたときは、--replay で前と同じ◯✕になるかを確かめる（AI を呼ばない）
 
 ## よく使うコマンド（backend で、.venv に入ってから）
 
@@ -37,6 +38,7 @@ FF14 パッチノート Q&A（RAG）。黄金のレガシー（7.0〜7.57）の�
 python -m pytest -q
 python scripts\run_eval.py --search-only
 python scripts\run_eval.py --prompt auto --search hybrid --model gemini-3.5-flash-lite
+python scripts\run_eval.py --replay ..\eval\results\20261116-2258_gemini-3.5-flash-lite_auto_hybrid.jsonl
 python scripts\show_context.py "質問"
 python scripts\count_other_jobs.py
 ```
@@ -45,7 +47,7 @@ python scripts\count_other_jobs.py
 - 調べるためだけのスクリプトは `data/debug/` に置く（git に入らない）
 - 出力を見せるように頼まれたときは、そのまま data/debug/out.txt にも保存する（前の内容は上書きしてよい）。画面では省略されることがあるため 
 
-## 今の状態（2026-11-18 時点）
+## 今の状態（2026-12-14 時点）
 
 - 評価用の問題は68問（eval/questions.jsonl）。AI で測ったのは54問まで（lite 54/54）
 - テスト用の問題は r001〜r011（eval/test_questions.jsonl、PvP、11問）。ジョブ名がある質問で、正解がロールや共通の調整にある形の改善の最終形が決まるまで流さない。ほかの改善のテストには使わない
@@ -56,5 +58,7 @@ python scripts\count_other_jobs.py
 - EXPANSION_GUARD（拡張パッケージの境目で今の値を控える）と NEW_JOB_ALL_NAMES（新しいジョブの見出しから名前をすべて取る）は、どちらも True（改善14。今のデータでは答えは変わらない）
 - EXPANSION_GUARD と NEW_JOB_ALL_NAMES は rules.py にある（ROLE_SKILL_BOOST などは rag.py）。切り替えは rules.py を直す
 - 8.0 を取り込むときは、設計書（docs/design.md）の 3.8 の手順書のとおりに進める
-- 改善の番号は、次は改善15（改善11 とぶつかって、改善14 に名前を変えたことがあるため）
-- 自動テストは93個
+- run_eval.py に --replay がある（改善15）。AI を呼ばずに、保存した答えで流す。結果は data/debug/ に書く（eval/results には書かない）
+- 次は改善16（1問を N 回流して◯の回数を数える）。確かめには --replay を使う
+- 改善の番号は、次は改善16（改善11 とぶつかって、改善14 に名前を変えたことがあるため）
+- 自動テストは100個

@@ -232,6 +232,14 @@ I studied 7.0, the closest thing in the current data, as a model for the next ex
 - **Taking every name from a new-job heading:** a heading like "new jobs 'Viper' 'Pictomancer'" used to yield only the first name. Fixed.
 - **How I checked:** with the current data (7.x only), neither change alters any answer. The effect is checked by automated tests on made-up 8.0 data, and the wiring into the real answer path was checked with saved answers, without calling the LLM (when the latest expansion was set to 8, the 40 questions predicted to change were exactly the 40 that changed). The 8.0 ingestion runbook is in section 3.8 of the [design doc](docs/design.md) (Japanese).
 
+### 14. Building a no-LLM check before running each question many times
+
+Following the lesson in 12, I am going to run each question several times and count how often it is right. Before that, I built a tool (`--replay`) that checks, without calling the LLM, that changes to the evaluation script leave the grading unchanged (improvement 15).
+
+- **How it works:** a fake that returns previously saved answers is put in place of the LLM, and the real retrieval and answer code runs. If a question has no saved answer, it stops; it never falls through to the real LLM.
+- **Why it is separate:** I change only one thing at a time. Running each question several times (improvement 16) will be built and checked with this tool.
+- **Result:** on 68 questions, the fake was called 68 times and the real LLM 0 times. The right/wrong results, the answers, and the retrieval results all matched, for all 68 questions, the expectation I produced before running it.
+
 ## Running locally
 
 ### Requirements
@@ -288,12 +296,14 @@ cd backend
 python -m pytest
 python scripts\run_eval.py --prompt auto --search hybrid
 python scripts\run_eval.py --search hybrid --search-only
+python scripts\run_eval.py --replay ..\eval\results\<result-file>.jsonl
 python scripts\show_context.py "PvPのナイトのホーリースピリットの最大チャージ数は？"
 python scripts\count_other_jobs.py
 ```
 
-- `pytest` runs the automated tests (93) for the code that does not depend on the LLM or the data. No model or API key is needed.
+- `pytest` runs the automated tests (100) for the code that does not depend on the LLM or the data. No model or API key is needed.
 - `--search-only` measures retrieval without calling the LLM, so it does not use any API quota.
+- `--replay` runs the evaluation without calling the LLM, returning the answers from a saved result file instead. Use it to check that a change to run_eval.py gives the same right/wrong results as before. Results are written to `data/debug/`.
 - `show_context.py` prints the sources and prompt that would be sent to the LLM, without calling it. Useful for debugging a wrong answer.
 - `count_other_jobs.py` counts the other-job sources that appear in the top 8 search results.
 - A held-out set (`eval/test_questions.jsonl`) can be run with `--questions ..\eval\test_questions.jsonl`. Please don't use it to make tuning decisions. It currently holds r001–r011 (role and shared PvP skills, 11 questions), which will not be run until the final form of a fix for this shape (a question that names a job, with the answer in a role or shared adjustment) is decided.
