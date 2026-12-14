@@ -15,7 +15,6 @@ import json
 import sys
 import time
 from collections import defaultdict
-from datetime import datetime
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -34,11 +33,14 @@ from app.rag import (  # noqa: E402
 )
 from grading import evidence_ranks, grade, is_pvp_hit, recall_at  # noqa: E402
 from replay import Replay  # noqa: E402
+from results_file import ResultsFile  # noqa: E402
 
 QUESTIONS = ROOT / "eval" / "questions.jsonl"
 RESULTS_DIR = ROOT / "eval" / "results"
 # --replay の結果は評価の結果ではないので、eval/results と混ぜない
 REPLAY_DIR = ROOT / "data" / "debug"
+# 流している間の結果（.partial）を置く所（改善16）。流し終えたら、今の決まりの名前に移す
+PARTIAL_DIR = ROOT / "data" / "debug"
 
 # 無料枠の回数制限にかからないよう、1問ごとにあける秒数
 WAIT_SECONDS = 5
@@ -134,6 +136,31 @@ def main() -> None:
         questions = [json.loads(line) for line in f if line.strip()]
     records = []
 
+    results_dir = REPLAY_DIR if replay else RESULTS_DIR
+    # いつもの20問以外を使ったときは、ファイル名の先頭に質問のファイル名を付ける
+    prefix = "" if questions_path.resolve() == QUESTIONS.resolve() else f"{questions_path.stem}_"
+    if replay:
+        label = "replay"
+    elif args.search_only:
+        label = f"search-only_{args.search}"
+    else:
+        label = f"{args.model or 'default'}_{args.prompt}_{args.search}"
+    # 改善16: 1問ごとに .partial に書く。途中で止まっても、それまでの問題が残る
+    with ResultsFile(PARTIAL_DIR, results_dir, f"{prefix}{label}") as results:
+        run_questions(args, questions, models, replay, records, results)
+
+        print(f"\n質問: {questions_path.name}  検索: {args.search}" + ("" if args.search_only else f"  プロンプト: {args.prompt}"))
+        summarize(records)
+
+        if replay:
+            print(f"\n偽物を呼んだ回数: {replay.fake_calls}  本物を呼ぼうとした回数: {replay.real_calls}")
+
+        output = results.finish()
+    print(f"\n結果を保存しました: {output}")
+
+
+def run_questions(args, questions: list[dict], models, replay, records: list[dict], results: ResultsFile) -> None:
+    """問題を順に流し、1問ごとに records に足して、結果のファイルに書く。"""
     for i, q in enumerate(questions, start=1):
         hits = search(q["question"], args.search)
         ranks = evidence_ranks(q, hits)
@@ -169,6 +196,7 @@ def main() -> None:
                 "error": error,
             }
         )
+        results.write(records[-1])
 
         answer_label = "" if args.search_only else f"回答 {mark(correct)}  "
         model_label = "" if args.search_only else f"  {model or 'エラー'}"
@@ -178,29 +206,6 @@ def main() -> None:
         )
         if not args.search_only and not replay and i < len(questions):
             time.sleep(WAIT_SECONDS)
-
-    print(f"\n質問: {questions_path.name}  検索: {args.search}" + ("" if args.search_only else f"  プロンプト: {args.prompt}"))
-    summarize(records)
-
-    if replay:
-        print(f"\n偽物を呼んだ回数: {replay.fake_calls}  本物を呼ぼうとした回数: {replay.real_calls}")
-
-    results_dir = REPLAY_DIR if replay else RESULTS_DIR
-    results_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M")
-    # いつもの20問以外を使ったときは、ファイル名の先頭に質問のファイル名を付ける
-    prefix = "" if questions_path.resolve() == QUESTIONS.resolve() else f"{questions_path.stem}_"
-    if replay:
-        label = "replay"
-    elif args.search_only:
-        label = f"search-only_{args.search}"
-    else:
-        label = f"{args.model or 'default'}_{args.prompt}_{args.search}"
-    output = results_dir / f"{stamp}_{prefix}{label}.jsonl"
-    with output.open("w", encoding="utf-8") as f:
-        for r in records:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    print(f"\n結果を保存しました: {output}")
 
 
 if __name__ == "__main__":

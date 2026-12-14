@@ -1404,3 +1404,18 @@ data/debug/replay_expected.py（check_guard_wiring.py を写したもの。git �
 - AI の答えが None のとき（安全のための停止など）に落ちるおそれがある（app/llm.py:53 が response.text をそのまま返す）。ライブラリの仕様で、確かめていない
 - 20261102-1852 は6問すべてエラーなのに残っている（「答えが出なかったファイルは消す」の決まりより前のもの）。消さない
 - 11月3日〜5日の dev_history の4回は、手で止めたのか、ファイルを消したのかが記録にない
+
+### 結果（2026-12-14）
+
+- 基準1：68問を --search-only で流した結果（data/debug/20261214-1534_search-only_hybrid.jsonl）は、20261117-1623_search-only_hybrid.jsonl とバイトまで同じ。.partial は残らなかった
+- 基準2：--replay 20261116-2258 で68問を流した結果（data/debug/20261214-1534_replay.jsonl）は、20261214-1336_replay.jsonl とバイトまで同じ。偽物 68回、本物 0回。.partial は残らなかった
+- 基準3：q010 を抜いたファイル（data/debug/replay_without_q010.jsonl、67行）で流すと、q010 で NotSaved で止まった（exit=1）。.partial が1つ残り（data/debug/20261214-1534_replay.partial）、9行で、20261214-1336_replay.jsonl の初めの9行（q001〜q009）とバイトまで同じ。今の名前のファイルはできず、画面に「途中で止まりました。9問分を …に残しました」と出た
+- 基準4：tests/test_results_file.py の6個で確かめた（流し終えたら今の名前に移り .partial は残らない／書いた行が今までの形とバイトまで同じ／1問ごとにファイルに出ている／途中の例外で .partial が残り今の名前のファイルはできない（RuntimeError と KeyboardInterrupt）／流し終えたときは止まった表示を出さない）
+- 自動テスト 100個 → 106個、すべて緑（手元）。CI は push のあとに確かめる（基準5）
+- AI を呼ぶ道筋（--replay も --search-only も付けない）は流していない。差分で確かめた（問題ごとのループは run_questions() に出したが、ループの行は1行も変えていない。足したのは results.write の1行だけ。画面の出力の順番とファイル名の日時を決める所は前と同じ）
+
+### 分かった課題（改善16 で）
+
+- .partial の名前は流し始めた分までなので、同じ分に同じ設定で2回流し始めると、同じ .partial に書く。前に止まった回の .partial が残っていれば上書きする（流し終えたファイルの上書きと同じ種類の課題。今は直さない）
+- 止まった回の .partial は data/debug に残り続ける。消すかどうかは人が決める
+- os.replace が失敗したときも「途中で止まりました。68問分を…」と出て .partial が残る（結果は失われない）
