@@ -239,6 +239,7 @@ Following the lesson in section 12 (a single run per question could not separate
 - **How it works:** a fake that returns previously saved answers is put in place of the LLM, and the real retrieval and answer code runs. If a question has no saved answer, it stops; it never falls through to the real LLM.
 - **Why it is separate:** I change only one thing at a time. Running each question several times (improvement 17) will be built and checked with this tool.
 - **Result:** on 68 questions, the fake was called 68 times and the real LLM 0 times. For all 68 questions, the right/wrong results, the answers, and the retrieval results matched the expectation I had prepared before the run.
+- **Results survive a stopped run (improvement 16):** when the API was busy, I stopped runs with Ctrl+C, and that threw away every answer collected so far. Before running each question several times, I made the script write each question's result as soon as it is done, so the results up to the stop are kept.
 
 ## Running locally
 
@@ -301,9 +302,10 @@ python scripts\show_context.py "PvPのナイトのホーリースピリットの
 python scripts\count_other_jobs.py
 ```
 
-- `pytest` runs the automated tests (100) for the code that does not depend on the LLM or the data. No model or API key is needed.
+- `pytest` runs the automated tests (106) for the code that does not depend on the LLM or the data. No model or API key is needed.
 - `--search-only` measures retrieval without calling the LLM, so it does not use any API quota.
 - `--replay` runs the evaluation without calling the LLM, returning the answers from a saved result file instead. Use it to check that a change to run_eval.py gives the same right/wrong results as before. Results are written to `data/debug/`.
+- While running, `run_eval.py` writes each question to a `.partial` file in `data/debug/`, and moves it to `eval/results/` when the run finishes. If the run stops partway, the results so far remain in the `.partial` file.
 - `show_context.py` prints the sources and prompt that would be sent to the LLM, without calling it. Useful for debugging a wrong answer.
 - `count_other_jobs.py` counts the other-job sources that appear in the top 8 search results.
 - A held-out set (`eval/test_questions.jsonl`) can be run with `--questions ..\eval\test_questions.jsonl`. Please don't use it to make tuning decisions. It currently holds r001–r011 (role and shared PvP skills, 11 questions), which will not be run until the final form of a fix for this shape (a question that names a job, with the answer in a role or shared adjustment) is decided.
