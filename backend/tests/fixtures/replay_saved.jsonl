@@ -1,0 +1,3 @@
+{"id": "q001", "question": "モンクの万象闘気圏の今の威力は？", "model": "gemini-3.5-flash-lite", "answer": "【今の値】160（根拠: パッチ7.2）", "error": null}
+{"id": "q002", "question": "PvPのモンクの夢幻闘舞は何が変わった？", "model": "gemini-3.5-flash-lite", "answer": "パッチ7.16、7.25、7.31 で変わりました。", "error": null}
+{"id": "q003", "question": "答えがなかった質問は？", "model": null, "answer": "", "error": "gemini-3.5-flash-lite: 503"}

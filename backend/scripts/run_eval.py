@@ -7,6 +7,7 @@
   python scripts\\run_eval.py --search hybrid                  検索のしかたを選ぶ（vector / hybrid）
   python scripts\\run_eval.py --search hybrid --search-only    AI を使わずに検索だけを測る
   python scripts\\run_eval.py --questions ..\\eval\\test_questions.jsonl   使う質問のファイルを選ぶ
+  python scripts\\run_eval.py --replay ..\\eval\\results\\結果.jsonl     AI を呼ばずに、保存した答えで流す（改善15）
 """
 
 import argparse
@@ -32,9 +33,12 @@ from app.rag import (  # noqa: E402
     search,
 )
 from grading import evidence_ranks, grade, is_pvp_hit, recall_at  # noqa: E402
+from replay import Replay  # noqa: E402
 
 QUESTIONS = ROOT / "eval" / "questions.jsonl"
 RESULTS_DIR = ROOT / "eval" / "results"
+# --replay の結果は評価の結果ではないので、eval/results と混ぜない
+REPLAY_DIR = ROOT / "data" / "debug"
 
 # 無料枠の回数制限にかからないよう、1問ごとにあける秒数
 WAIT_SECONDS = 5
@@ -109,8 +113,21 @@ def main() -> None:
     parser.add_argument("--search", default=DEFAULT_SEARCH, choices=SEARCH_MODES, help="検索のしかた")
     parser.add_argument("--search-only", action="store_true", help="AI を使わずに検索だけを測る")
     parser.add_argument("--questions", default=str(QUESTIONS), help="使う質問のファイル")
+    parser.add_argument("--replay", default=None, help="AI を呼ばずに、この結果のファイルの答えを返す")
     args = parser.parse_args()
+    if args.replay and args.search_only:
+        parser.error("--replay と --search-only は一緒に使えません")
     models = [args.model] if args.model else None
+
+    replay = None
+    if args.replay:
+        # app.rag は「from app.llm import generate」しているので、rag のほうを差し替える
+        import app.llm
+        import app.rag
+
+        replay = Replay(args.replay)
+        app.rag.generate = replay.generate
+        app.llm.generate = replay.blocked_generate
 
     questions_path = Path(args.questions)
     with questions_path.open(encoding="utf-8") as f:
@@ -123,6 +140,8 @@ def main() -> None:
 
         text, model, error, correct = "", None, None, None
         if not args.search_only:
+            if replay:
+                replay.set_current(q["id"])
             try:
                 result = ask_with_retry(q["question"], models, args.prompt, args.search)
                 text, model = result["answer"], result["model"]
@@ -157,21 +176,27 @@ def main() -> None:
             f"[{i:>2}/{len(questions)}] {q['id']}  {answer_label}正解の順位 {format_ranks(ranks):<6}"
             f"{model_label}  {q['question']}"
         )
-        if not args.search_only and i < len(questions):
+        if not args.search_only and not replay and i < len(questions):
             time.sleep(WAIT_SECONDS)
 
     print(f"\n質問: {questions_path.name}  検索: {args.search}" + ("" if args.search_only else f"  プロンプト: {args.prompt}"))
     summarize(records)
 
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    if replay:
+        print(f"\n偽物を呼んだ回数: {replay.fake_calls}  本物を呼ぼうとした回数: {replay.real_calls}")
+
+    results_dir = REPLAY_DIR if replay else RESULTS_DIR
+    results_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M")
     # いつもの20問以外を使ったときは、ファイル名の先頭に質問のファイル名を付ける
     prefix = "" if questions_path.resolve() == QUESTIONS.resolve() else f"{questions_path.stem}_"
-    if args.search_only:
+    if replay:
+        label = "replay"
+    elif args.search_only:
         label = f"search-only_{args.search}"
     else:
         label = f"{args.model or 'default'}_{args.prompt}_{args.search}"
-    output = RESULTS_DIR / f"{stamp}_{prefix}{label}.jsonl"
+    output = results_dir / f"{stamp}_{prefix}{label}.jsonl"
     with output.open("w", encoding="utf-8") as f:
         for r in records:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")

@@ -1346,3 +1346,18 @@ data/debug/replay_expected.py（check_guard_wiring.py を写したもの。git �
 - 合計は画面に出すだけで、ファイルに残らない
 - ファイル名は分までなので、同じ分に同じ設定で流すと上書きされる
 - AI を呼ぶ回数は最大で「問題数 × N × 3」。N を決めるときに、その日の残りの回数と照らす
+
+### 結果（2026-12-14）
+
+- 基準1：68問を --search-only で流した結果（data/debug/20261214-1335_search-only_hybrid.jsonl）は、20261117-1623_search-only_hybrid.jsonl とバイトまで同じ
+- 基準2：--replay 20261116-2258 で68問を流した結果（data/debug/20261214-1336_replay.jsonl）は、偽物 68回、本物 0回、◯66／✕2（c003、c004）。answer と retrieved は data/debug/replay_expected.jsonl と68問すべて同じ。model はすべて saved:gemini-3.5-flash-lite、error はすべて null
+- 基準3：tests/test_replay.py の7個で確かめた（保存した答えを id で返す／答えがない問題は NotSaved／答えが空の問題は NotSaved／質問の文がプロンプトにないときは NotSaved／本物の代わりを呼ぶと RealLLMCalled／NotSaved と RealLLMCalled が LLMUnavailableError の仲間でない）
+- 自動テスト 93個 → 100個、すべて緑（手元）。CI は push のあとに確かめる（基準4）
+- --replay と --search-only を両方付けると、流す前に止まる（exit=2）
+- --replay を付けないときの AI を呼ぶ道筋は、AI を呼ばないと流せないので、差分で確かめた（待ち、置き場所、ラベル、ファイル名は、--replay がないときは前と同じ値になる）
+
+### 分かった課題（改善15 で）
+
+- --replay の結果のファイル名に prompt と search が入らない（例：20261214-1336_replay.jsonl）。今は auto／hybrid だけで使うので困らない
+- --replay と --search-only を両方付けたとき、止まるのは引数を読んだあとなので、その前に run_eval.py の先頭の import で索引（埋め込みのモデル）を読み込む。AI は呼ばない
+- Replay.fake_calls は、NotSaved で止まった呼び出しも数える
