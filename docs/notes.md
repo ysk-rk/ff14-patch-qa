@@ -1468,3 +1468,23 @@ data/debug/replay_expected.py（check_guard_wiring.py を写したもの。git �
    あわせて、replay.py で同じ id が2行以上あるファイルを読むと止まることを確かめる
 7. 自動テストが106個から増えて、すべて緑。CI も緑
 - AI を呼ぶ道筋（--replay も --search-only も付けない）は流さずに、差分で確かめる（改善15、16 と同じ）
+
+### 結果（2026-12-21）
+
+- 基準1：--repeat なしと --repeat 1 で、--search-only は 20261117-1623 と、--replay 2258 は 20261214-1336_replay.jsonl と、どちらもバイトまで同じ（data/debug の run17_a_20261221-0050_search-only_hybrid.jsonl、run17_b_20261221-0050_search-only_hybrid.jsonl、run17_c_20261221-0050_replay.jsonl、run17_d_20261221-0051_replay.jsonl）。画面は run16_*.log と比べて、82行（--search-only）、84行（--replay）で違う行は0。ファイル名に _repeat は付かず、.partial は残らなかった
+- 基準2：--replay 2258 --repeat 3 の結果（20261221-0051_replay_repeat3.jsonl）は204行。1〜68行目が run 1、69〜136行目が run 2、137〜204行目が run 3 で、どの周も質問のファイルの順。run を除くと、どの行も 1336_replay の同じ id の行と同じ。項目の順番は id, run, kind, …。偽物 204回、本物 0回。.partial は残らなかった。表は c003、c004 が◯0／✕3／エラー0、ほかの66問が◯3／✕0／エラー0、全体は◯198／エラーでない回数204
+- 基準3：--repeat 0 と --repeat 3 --search-only は、流す前に止まった（exit=2、2）。ファイルも .partial もできなかった
+- 基準4：基準2 の204行のファイルを --replay に渡すと、流す前に DuplicateIds で止まった（exit=1）。ファイルも .partial もできなかった
+- 基準5：--replay replay_without_q010.jsonl --repeat 3 は、1周目の q010 で NotSaved で止まった（exit=1）。.partial（20261221-0052_replay_repeat3.partial）は9行で、どれも run 1 の q001〜q009。今の名前のファイルはできなかった
+- 基準6：tests/test_repeat_summary.py の4個と、tests/test_replay.py に足した2個で確かめた
+- 自動テスト 106個 → 112個、すべて緑（手元）。CI は push のあとに確かめる（基準7）
+- AI を呼ぶ道筋（--replay も --search-only も付けない）は流していない。差分で確かめた（周のループを足したので、ループの中は字下げが1段深くなったが、ask_with_retry の呼び出しと LLMUnavailableError を捕まえる所は1文字も変わっていない。N=1 では、待ちの条件、行の項目の順番、画面、ファイル名が前と同じ値になる）
+
+### 基準の読み替え（書き方の間違い）
+
+- 基準2 の「どの周も q001〜q068 の順」は書き間違い。質問のファイルの id は q001 から始まり c004 で終わる（q001〜q024、c001〜c004、t、n、m、p の68問）。書きたかったのは「質問のファイルの順（20261214-1336_replay.jsonl と同じ並び）」で、その意味で確かめた。結果を見る前に決めた中身は変えていない
+
+### 分かった課題（改善17 で）
+
+- N>1 で途中で止まったとき、画面に「9問分を…に残しました」と出るが、本当は「9回分」。results_file.py は書いた行の数を数えているだけなので、N>1 では言葉が合わない（今は直さない）
+- run_eval.py の最後の関数と if __name__ == "__main__": の間の空行が1行になった（PEP 8 では2行。動きは変わらない）

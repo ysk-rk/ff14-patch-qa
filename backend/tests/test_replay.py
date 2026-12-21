@@ -1,11 +1,12 @@
 """scripts/replay.py のテスト。app.rag は読み込まない（索引を作るため）。"""
 
+import json
 from pathlib import Path
 
 import pytest
 
 from app.llm import LLMUnavailableError
-from replay import NotSaved, RealLLMCalled, Replay
+from replay import DuplicateIds, NotSaved, RealLLMCalled, Replay
 
 SAVED = Path(__file__).parent / "fixtures" / "replay_saved.jsonl"
 
@@ -58,7 +59,20 @@ def test_本物の代わりの関数を呼ぶとRealLLMCalled():
     assert replay.fake_calls == 0
 
 
-@pytest.mark.parametrize("error", [NotSaved, RealLLMCalled])
+def test_同じidが2行以上あるファイルは止める(tmp_path):
+    # 改善17: --repeat の結果を渡したときに、黙って最後の行の答えを使わない
+    rows = [
+        {"id": "q001", "question": "質問1", "answer": "答え1", "model": "m"},
+        {"id": "q002", "question": "質問2", "answer": "答え2", "model": "m"},
+        {"id": "q001", "question": "質問1", "answer": "答え1（2回目）", "model": "m"},
+    ]
+    path = tmp_path / "repeat.jsonl"
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    with pytest.raises(DuplicateIds, match="q001 2行"):
+        Replay(path)
+
+
+@pytest.mark.parametrize("error", [NotSaved, RealLLMCalled, DuplicateIds])
 def test_LLMUnavailableErrorの仲間ではない(error):
     # 仲間だと ask_with_retry に捕まり、止まらずに次の問題へ進んでしまう
     assert not issubclass(error, LLMUnavailableError)

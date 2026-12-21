@@ -20,12 +20,26 @@ class RealLLMCalled(Exception):
     """本物の AI を呼ぼうとした。LLMUnavailableError の仲間にしない。"""
 
 
+class DuplicateIds(Exception):
+    """結果のファイルに、同じ id が2行以上ある（どの答えを返すか決められない）。
+
+    LLMUnavailableError の仲間にしない（改善17）。
+    """
+
+
 class Replay:
     """結果のファイルを読み、今の問題の id の答えを返す。呼んだ回数を数える。"""
 
     def __init__(self, path: Path | str):
         with Path(path).open(encoding="utf-8") as f:
             rows = [json.loads(line) for line in f if line.strip()]
+        # 改善17: 同じ id が2行以上あるとき（--repeat の結果など）は、黙って最後の行を使わずに止める
+        lines: dict[str, int] = {}
+        for r in rows:
+            lines[r["id"]] = lines.get(r["id"], 0) + 1
+        duplicates = [f"{i} {n}行" for i, n in lines.items() if n > 1]
+        if duplicates:
+            raise DuplicateIds(f"同じ id が2行以上あります（{len(duplicates)}問）: " + "、".join(duplicates))
         self.saved: dict[str, dict] = {r["id"]: r for r in rows}
         self.current: str | None = None
         self.fake_calls = 0
