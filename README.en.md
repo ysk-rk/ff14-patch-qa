@@ -232,14 +232,15 @@ I studied 7.0, the closest thing in the current data, as a model for the next ex
 - **Taking every name from a new-job heading:** a heading like "new jobs 'Viper' 'Pictomancer'" used to yield only the first name. Fixed.
 - **How I checked:** with the current data (7.x only), neither change alters any answer. The effect is checked by automated tests on made-up 8.0 data, and the wiring into the real answer path was checked with saved answers, without calling the LLM (when the latest expansion was set to 8, the 40 questions predicted to change were exactly the 40 that changed). The 8.0 ingestion runbook is in section 3.8 of the [design doc](docs/design.md) (Japanese).
 
-### 14. Building a no-LLM check before running each question many times
+### 14. Running each question many times, built step by step with a no-LLM check
 
-Following the lesson in section 12 (a single run per question could not separate a real effect from run-to-run variation), I am going to run each question several times and count how often it is right. Before that, I built a tool (`--replay`) that checks, without calling the LLM, that changes to the evaluation script leave the grading unchanged (improvement 15).
+Following the lesson in section 12 (a single run per question could not separate a real effect from run-to-run variation), I built a way to run each question several times and count how often it is right. Before that, I built a tool (`--replay`) that checks, without calling the LLM, that changes to the evaluation script leave the grading unchanged (improvement 15).
 
 - **How it works:** a fake that returns previously saved answers is put in place of the LLM, and the real retrieval and answer code runs. If a question has no saved answer, it stops; it never falls through to the real LLM.
-- **Why it is separate:** I change only one thing at a time. Running each question several times (improvement 17) will be built and checked with this tool.
+- **Why it is separate:** I change only one thing at a time. Running each question several times (improvement 17) was built and checked with this tool.
 - **Result:** on 68 questions, the fake was called 68 times and the real LLM 0 times. For all 68 questions, the right/wrong results, the answers, and the retrieval results matched the expectation I had prepared before the run.
 - **Results survive a stopped run (improvement 16):** when the API was busy, I stopped runs with Ctrl+C, and that threw away every answer collected so far. Before running each question several times, I made the script write each question's result as soon as it is done, so the results up to the stop are kept.
+- **Running each question several times and counting the right answers (improvement 17):** the script goes through all the questions once before starting the next round, so even if a run is stopped partway, every question has about the same number of runs, and the same question is never sent twice in a row. Before a run, I count how many LLM calls it will make and keep it to a number that fits within the free tier's daily limit, even with retries.
 
 ## Running locally
 
@@ -298,13 +299,15 @@ python -m pytest
 python scripts\run_eval.py --prompt auto --search hybrid
 python scripts\run_eval.py --search hybrid --search-only
 python scripts\run_eval.py --replay ..\eval\results\<result-file>.jsonl
+python scripts\run_eval.py --replay ..\eval\results\<result-file>.jsonl --repeat 3
 python scripts\show_context.py "PvPのナイトのホーリースピリットの最大チャージ数は？"
 python scripts\count_other_jobs.py
 ```
 
-- `pytest` runs the automated tests (106) for the code that does not depend on the LLM or the data. No model or API key is needed.
+- `pytest` runs the automated tests (112) for the code that does not depend on the LLM or the data. No model or API key is needed.
 - `--search-only` measures retrieval without calling the LLM, so it does not use any API quota.
 - `--replay` runs the evaluation without calling the LLM, returning the answers from a saved result file instead. Use it to check that a change to run_eval.py gives the same right/wrong results as before. Results are written to `data/debug/`.
+- `--repeat N` runs each question N times and counts how often it is right. It goes through all the questions once before starting the next round. When it calls the LLM, count the calls (questions × N) before the run and keep the number within the free tier.
 - While running, `run_eval.py` writes each question to a `.partial` file in `data/debug/`, and moves it to `eval/results/` when the run finishes. If the run stops partway, the results so far remain in the `.partial` file.
 - `show_context.py` prints the sources and prompt that would be sent to the LLM, without calling it. Useful for debugging a wrong answer.
 - `count_other_jobs.py` counts the other-job sources that appear in the top 8 search results.

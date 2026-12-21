@@ -41,6 +41,7 @@ python -m pytest -q
 python scripts\run_eval.py --search-only
 python scripts\run_eval.py --prompt auto --search hybrid --model gemini-3.5-flash-lite
 python scripts\run_eval.py --replay ..\eval\results\20261116-2258_gemini-3.5-flash-lite_auto_hybrid.jsonl
+python scripts\run_eval.py --replay ..\eval\results\20261116-2258_gemini-3.5-flash-lite_auto_hybrid.jsonl --repeat 3
 python scripts\show_context.py "質問"
 python scripts\count_other_jobs.py
 ```
@@ -49,7 +50,7 @@ python scripts\count_other_jobs.py
 - 調べるためだけのスクリプトは `data/debug/` に置く（git に入らない）
 - 出力を見せるように頼まれたときは、そのまま data/debug/out.txt にも保存する（前の内容は上書きしてよい）。画面では省略されることがあるため 
 
-## 今の状態（2026-12-14 時点）
+## 今の状態（2026-12-21 時点）
 
 - 評価用の問題は68問（eval/questions.jsonl）。AI で測ったのは54問まで（lite 54/54）
 - テスト用の問題は r001〜r011（eval/test_questions.jsonl、PvP、11問）。ジョブ名がある質問で、正解がロールや共通の調整にある形の改善の最終形が決まるまで流さない。ほかの改善のテストには使わない
@@ -62,6 +63,7 @@ python scripts\count_other_jobs.py
 - 8.0 を取り込むときは、設計書（docs/design.md）の 3.8 の手順書のとおりに進める
 - run_eval.py に --replay がある（改善15）。AI を呼ばずに、保存した答えで流す。結果は data/debug/ に書く（eval/results には書かない）
 - run_eval.py は流している間 data/debug/ の .partial に1問ずつ書き、流し終えたら今の名前に移す（改善16）。止まったら .partial が残る
-- 次は改善17（1問を N 回流して◯の回数を数える）。確かめには --replay を使う
-- 改善の番号は、17 は決まっている。新しく付けるのは改善18 から（改善11 とぶつかって、改善14 に名前を変えたことがあるため）
-- 自動テストは106個
+- run_eval.py に --repeat N がある（改善17）。全部の問題を1周してから次の周へ流す。N>1 では1行が1問の1回分で run が付き、ファイル名に _repeatN が付く。--replay に同じ id が2行以上あるファイルは渡せない
+- 次の改善は決まっていない
+- 改善の番号は、新しく付けるのは改善18 から（改善11 とぶつかって、改善14 に名前を変えたことがあるため）
+- 自動テストは112個
