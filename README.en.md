@@ -50,7 +50,7 @@ Measured while adding one improvement at a time (answers generated with gemini-3
 | 9 | Expanded to 44 questions (baseline before the fix) | 44 | 97% | 43/44 *2 |
 | 10 | Boost sources matching the question's job | 44 | 97% | 44/44 |
 | 11 | Expanded to 54 questions (baseline before the fix) | 54 | 96% | 53/54 *3 |
-| 12 | Split long chunks for embedding only (final) | 54 | 96% | 54/54 |
+| 12 | Split long chunks for embedding only (final form for the 54 questions) | 54 | 96% | 54/54 |
 
 ```mermaid
 xychart-beta
@@ -67,9 +67,17 @@ xychart-beta
 
 \*3 The one miss (m007) was a retrieval failure: the required source did not make the top 8. The embedding model was not reading the later part of long chunks (see below).
 
-The fourth held-out set has since been moved into the dev set as well, and four questions that name a job but whose answer is in a role adjustment (c001–c004) were added, bringing it to 68 questions. Only retrieval has been measured on all 68: Retrieval@3 is 93% and Retrieval@8 (the 8 chunks passed to the LLM) is 98%. Retrieval@8 is below 100% because c003's required source does not make the top 8 (see below).
+The fourth held-out set has since been moved into the dev set as well, and four questions that name a job but whose answer is in a role adjustment (c001–c004) were added, bringing it to 68 questions. After that, the 11 questions of the fifth held-out set (r001–r011) were moved in once they had been run, making 79. The retrieval-only results are below. Retrieval@8 is the share found in the 8 chunks passed to the LLM. The 79 questions have not been run through the LLM yet.
 
-- **Retrieval@3**: share of required source patches found in the top 3 search results
+| Configuration | Questions | Retrieval@3 | Retrieval@8 |
+| --- | --- | --- | --- |
+| Before improvement 18 | 68 | 93% | 98% |
+| After improvement 18 (current) | 68 | 96% | 100% |
+| After improvement 18 (current) | 79 | 90% | 95% |
+
+The numbers for 79 questions are lower than for 68 because the 11 added questions include some whose required sources are not found by the search (for the 21 "what changed?" questions alone: 66% / 83%). Improvement 18 is explained in section 12.
+
+- **Retrieval@3**: share of required source patches found in the top 3 search results. For each question, the share of its required patches that were found is computed, and these shares are averaged over the questions (unanswerable questions are not counted)
 - **Correct answers**: current-value questions must give the right number; "what changed?" questions must mention every required patch; unanswerable questions must answer "not found"
 
 ### Held-out test sets (never used for tuning)
@@ -94,13 +102,23 @@ Ten questions were committed before any results were seen, and run after the con
 
 \*7 The four questions shaped like m007 (the answer sits in a chunk from a long, split table) were also correct. However, these four would most likely have been correct before the fix as well (see below).
 
+The fifth round ran each question 7 times, so it is listed separately. It compares the system before and after improvement 18 (see section 12) with gemini-3.5-flash-lite.
+
+| Round | Before improvement 18 | After improvement 18 |
+| --- | --- | --- |
+| 5th (r001–r011, role and shared PvP skills, 11 questions × 7 runs) | 0/77 | 42/77 |
+
+The prompt passed to the LLM changed for 8 questions (r002–r009), and all 42 correct answers came from these 8. The 11 questions were chosen only from the shape improvement 18 targets, so this does not show whether it helps with other kinds of questions.
+
 ## How it works
 
 ```text
 Lodestone patch notes (23 pages)
   → extract text and tables, split into chunks (2,932)
   → embeddings (multilingual-e5-small) + Chroma; chunks over 512 tokens are split for embedding only
-  → search: filter by PvE/PvP, combine semantic and keyword matching, boost sources for the question's job
+  → search: filter by PvE/PvP, combine semantic and keyword matching, only when the question's job is determined,
+    boost sources for that job and role/shared sources that contain the skill named in the question
+  → add job names to the headings of role/shared sources (only in what is passed to the LLM)
   → choose a prompt from the question's wording: v5 for "current value", v4 for "what changed"
   → answer with an LLM (llm.py; currently Gemini, falling back to a lighter model when busy)
   → recompute the current value in code: take the "after" value of the newest patch in the history
@@ -124,7 +142,7 @@ Lodestone patch notes (23 pages)
 
 ### 2. The dev set includes a "different attribute changed later" trap
 
-A skill's potency may have last changed in 7.2 while its falloff last changed in 7.5. A model that just looks for "the newest patch" will cite a patch that never touched the attribute being asked about. Fifteen of the 68 dev questions have this shape.
+A skill's potency may have last changed in 7.2 while its falloff last changed in 7.5. A model that just looks for "the newest patch" will cite a patch that never touched the attribute being asked about. Fifteen of the 79 dev questions have this shape.
 
 Expected answers were verified by checking that each patch's "before" value matches the previous patch's "after" value; a missed change would break the chain.
 
@@ -180,8 +198,8 @@ Changes that did not meet the pre-set criteria were reverted and documented.
 | --- | --- | --- |
 | Split multiple changes in one table cell into separate rows | Stop the second change from being missed | Another question's source dropped out of the top 3 |
 | Filter retrieval by the job named in the question | Stop the LLM from being confused by a similar change for another job (q018) | Another question's required history source was pushed out of the top 8 |
-| Also boost role and shared sources when a skill name in them matches the question (change 12) | Stop the correct source from being pushed down when the answer is in a role adjustment (see section 12) | Retrieval was fixed, but the LLM's answers did not meet the criteria (3 misses) |
-| Add the job names to role-source headings, only in what is passed to the LLM (change 13) | Stop the LLM from treating a correct source headed "Healer" as another job's source | The LLM's answers did not meet the criteria (1 question still missed) |
+| Also boost role and shared sources when a skill name in them matches the question (change 12) | Stop the correct source from being pushed down when the answer is in a role adjustment (see section 12) | Retrieval was fixed, but the LLM's answers did not meet the criteria (3 misses). Later adopted in improvement 18, combined with change 13 (see section 12) |
+| Add the job names to role-source headings, only in what is passed to the LLM (change 13) | Stop the LLM from treating a correct source headed "Healer" as another job's source | The LLM's answers did not meet the criteria (1 question still missed). Later adopted in improvement 18, combined with change 12 (see section 12) |
 
 In the first two cases, a change that fixed one question pushed out a source another question needed. Only 8 chunks are passed to the LLM, so removing one lets another one in.
 
@@ -219,9 +237,10 @@ I investigated m007 ("What changed for Viper's Reawaken?") without calling the L
 Boosting sources that match the question's job (section 10) could push the correct source down when the answer is in a role adjustment, such as one headed "Healer".
 
 - **How I checked:** I searched the data for this shape. In PvE there was only one row, Esuna (7.1, cast time 1.5s → instant), so I wrote four questions, one for each healer job (c001–c004), and added them to the dev set. c003's required source dropped from 2nd to 9th, out of the top 8.
-- **I tried two fixes, and reverted both.** Change 12 fixed retrieval, but the LLM gave up on three questions. The same patch, 7.1, has **another job's (Black Mage's) Despair change, "cast time 3s → instant"**, the same shape as q018. Change 13 relabeled the heading passed to the LLM as "Healer (White Mage / Scholar / Astrologian / Sage)"; two questions became correct, but one still missed.
+- **I tried two fixes, and reverted both at the time.** Change 12 fixed retrieval, but the LLM gave up on three questions. The same patch, 7.1, has **another job's (Black Mage's) Despair change, "cast time 3s → instant"**, the same shape as q018. Change 13 relabeled the heading passed to the LLM as "Healer (White Mage / Scholar / Astrologian / Sage)"; two questions became correct, but one still missed.
 - **Lesson:** with one run per question, I could not separate the effect from the smaller model's run-to-run variation. Next time I check something on only a few questions, I will decide before running how many times to run each one and how many correct answers count as an effect.
-- The code is kept but set to False, so either change can be retried by flipping one constant. The 11 held-out questions for this shape (PvP) have not been run yet.
+- **I combined the two, ran them many times, and adopted them (improvement 18).** The code for the two reverted changes had been kept, set to False. I compared the system with both set to True against both set to False, running c001–c004 20 times each with gemini-3.5-flash-lite (using improvement 17 in section 14). How many more correct answers would count as an improvement was decided before the run. Correct answers went from 36/80 to 60/80. Most of the difference is c003 (0/20 → 20/20), whose required source moved from outside the top 8 to 2nd. c004 scored 0/20 in both cases.
+- **Held-out results:** the 11 held-out questions for this shape (PvP), run 7 times each, went from 0/77 to 42/77. Some questions were not fixed (see "Known limitations").
 
 ### 13. Preparing for 8.0 (releasing February 23, 2027)
 
@@ -311,7 +330,7 @@ python scripts\count_other_jobs.py
 - While running, `run_eval.py` writes each question to a `.partial` file in `data/debug/`, and moves it to `eval/results/` when the run finishes. If the run stops partway, the results so far remain in the `.partial` file.
 - `show_context.py` prints the sources and prompt that would be sent to the LLM, without calling it. Useful for debugging a wrong answer.
 - `count_other_jobs.py` counts the other-job sources that appear in the top 8 search results.
-- A held-out set (`eval/test_questions.jsonl`) can be run with `--questions ..\eval\test_questions.jsonl`. Please don't use it to make tuning decisions. It currently holds r001–r011 (role and shared PvP skills, 11 questions), which will not be run until the final form of a fix for this shape (a question that names a job, with the answer in a role or shared adjustment) is decided.
+- Held-out questions are written to `eval/test_questions.jsonl` and run with `--questions ..\eval\test_questions.jsonl`. They are not used to make tuning decisions. The file does not exist right now: the previous set, r001–r011, has been run and moved into the dev set, and is kept under the name `eval/test_questions_2026-12.jsonl`. A new set will be written before the next improvement starts.
 
 ## About the data
 
@@ -322,7 +341,11 @@ python scripts\count_other_jobs.py
 ## Known limitations
 
 - (Resolved) When a long table was split across several chunks, the chunk holding the required row could be missed by the semantic search (m007). Fixed by splitting long chunks for embedding only
-- For a question that names a job but whose answer is in a role or shared adjustment, the job boost pushes the correct source down (confirmed: c003 drops from 2nd to 9th). In PvE, the only row of this shape is Esuna. Two fixes were tried and both reverted because they did not meet the criteria
+- For a question that names a job but whose answer is in a role or shared adjustment, the job boost could push the correct source down (c003 dropped from 2nd to 9th). Improvement 18 fixed this for c003 and r002–r009 (their required sources moved up; for r005, only one of them). In PvE, the only row of this shape is Esuna
+- For r001, r010 and r011, the required sources still do not make the top 8 after improvement 18 (the cause has not been investigated)
+- r003 (required source 3rd, 1/7 correct) and c004 (1st, 0/20 correct) are not answered even though the required source ranks near the top. I think the cause is something other than retrieval, but this has not been checked
+- For r005, the sources for two of the three patches needed for the history do not make the top 8
+- `eval/questions.jsonl` has mixed line endings (CRLF and LF). This has not caused any problems so far
 - The v4 and v5 improvements have not yet been verified with gemini-3.8-flash (free-tier load and rate limits)
 - When one table cell contains two changes, the second one is sometimes missed
 - The question type is decided by keyword matching, so unexpected phrasings can be misclassified
